@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Guía Interactiva: Sensor Ultrasónico HC-SR04</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Calm Harmony (Light Slate/Amber background, Cyan accent, Red for alerts) -->
+    <!-- Application Structure Plan: A single-page app with a top navigation bar linking to anchor sections: 1. Introduction (analogy), 2. How it Works (with an interactive animation of the sound pulse), 3. Interactive Simulator (slider to change distance, live chart display, and visual alarm LED), 4. Connection & Code (diagram built with HTML/CSS and tabbed code examples), 5. Project Ideas. This structure transitions from concept to theory to interactive practice, which is more engaging for the target audience than a linear slide presentation. -->
+    <!-- Visualization & Content Choices:
+    - Report Info: How echolocation works -> Goal: Engagement -> Presentation: Interactive animation (JS/CSS) of a sound pulse -> Interaction: User clicks button to trigger animation and see live calculation -> Justification: Makes the abstract concept of time/distance calculation tangible and memorable.
+    - Report Info: Exercises 1 & 2 (measuring distance, proximity alarm) -> Goal: Practice & Understanding -> Viz: Interactive Simulator with a slider, a Chart.js bar chart for distance, and a visual LED `div` -> Interaction: User drags slider to change distance, chart and LED update in real-time -> Justification: Combines both exercises into a single, powerful learning tool that provides immediate visual feedback. Library: Chart.js (Canvas).
+    - Report Info: Connection Diagram -> Goal: Instruction -> Presentation: Diagram built with semantic HTML and Tailwind CSS -> Interaction: Static but clear -> Justification: Avoids external images, keeps the app self-contained, and is easily responsive.
+    - Report Info: Arduino Code -> Goal: Provide resources -> Presentation: Code blocks with tabs to switch between examples -> Interaction: User can easily copy the code -> Justification: Organizes the two code examples cleanly.
+    - NO SVG/Mermaid used. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+            color: #1e293b;
+        }
+        .nav-link {
+            transition: color 0.3s, border-bottom-color 0.3s;
+        }
+        .nav-link:hover {
+            color: #0891b2;
+            border-bottom-color: #0891b2;
+        }
+        .card {
+            background-color: white;
+            border-radius: 0.75rem;
+            box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+        }
+        .code-block {
+            background-color: #1e293b;
+            color: #e2e8f0;
+            border-radius: 0.5rem;
+            padding: 1rem;
+            overflow-x: auto;
+        }
+        #pulse {
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            background-color: #0891b2;
+            border-radius: 50%;
+            left: 50%;
+            top: 20px;
+            transform: translateX(-50%);
+            opacity: 0;
+        }
+        .pulse-animation {
+            animation: travel 2s linear forwards;
+        }
+        @keyframes travel {
+            0% { top: 20px; opacity: 1; }
+            50% { top: 80%; opacity: 1; }
+            100% { top: 20px; opacity: 0; }
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 250px;
+            max-height: 300px;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 300px;
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-50">
+
+    <header class="bg-white/80 backdrop-blur-lg sticky top-0 z-10 shadow-sm">
+        <nav class="container mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <div class="flex-shrink-0">
+                    <h1 class="text-xl font-bold text-cyan-700">Sensor Ultrasónico HC-SR04</h1>
+                </div>
+                <div class="hidden md:block">
+                    <div class="ml-10 flex items-baseline space-x-4">
+                        <a href="#intro" class="nav-link text-gray-600 px-3 py-2 text-sm font-medium border-b-2 border-transparent">Introducción</a>
+                        <a href="#how-it-works" class="nav-link text-gray-600 px-3 py-2 text-sm font-medium border-b-2 border-transparent">Cómo Funciona</a>
+                        <a href="#simulator" class="nav-link text-gray-600 px-3 py-2 text-sm font-medium border-b-2 border-transparent">Simulador</a>
+                        <a href="#connections" class="nav-link text-gray-600 px-3 py-2 text-sm font-medium border-b-2 border-transparent">Conexión y Código</a>
+                        <a href="#projects" class="nav-link text-gray-600 px-3 py-2 text-sm font-medium border-b-2 border-transparent">Proyectos</a>
+                    </div>
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <main class="container mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        
+        <section id="intro" class="mb-16 scroll-mt-20">
+            <div class="card p-8 text-center">
+                <h2 class="text-3xl font-bold text-cyan-800 mb-4">¿Cómo "ve" un Murciélago?</h2>
+                <p class="text-lg text-slate-600 max-w-3xl mx-auto">
+                    Los murciélagos y delfines se mueven en la oscuridad "viendo" con el sonido. Lanzan un grito de alta frecuencia, que nosotros no oímos, y escuchan el **eco** cuando rebota. Su cerebro calcula el tiempo que tardó en volver el eco para saber qué tan lejos están los objetos. Esta aplicación te mostrará cómo podemos darle esta misma habilidad a nuestros proyectos con un sensor.
+                </p>
+            </div>
+        </section>
+
+        <section id="how-it-works" class="mb-16 scroll-mt-20">
+             <div class="card p-8">
+                <h2 class="text-3xl font-bold text-cyan-800 mb-2 text-center">El Secreto del Sonido: ¡Gritar y Escuchar!</h2>
+                <p class="text-center text-slate-600 mb-8">El sensor HC-SR04 funciona en un ciclo muy rápido. Le ordenamos "gritar" una onda de sonido y luego medimos el tiempo que tarda en "escuchar" el eco. Esta animación interactiva te muestra cómo se calcula la distancia a partir de ese tiempo.</p>
+                <div class="grid md:grid-cols-2 gap-8 items-center">
+                    <div class="relative h-64 bg-slate-100 rounded-lg flex flex-col items-center justify-between p-4">
+                        <div class="text-center">
+                            <div class="w-24 h-10 bg-blue-500 rounded flex items-center justify-around mx-auto">
+                                <div class="w-4 h-4 bg-blue-300 rounded-full"></div>
+                                <div class="w-4 h-4 bg-blue-300 rounded-full"></div>
+                            </div>
+                            <p class="text-sm font-semibold mt-1">SENSOR HC-SR04</p>
+                        </div>
+                        <div id="pulse"></div>
+                        <div class="w-full h-1 bg-gray-500 rounded-full">
+                            <p class="text-sm font-semibold text-center mt-1">OBJETO</p>
+                        </div>
+                    </div>
+                    <div>
+                        <button id="pulse-btn" class="w-full bg-cyan-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-cyan-700 transition duration-300 mb-6">
+                            Lanzar Pulso de Sonido
+                        </button>
+                        <div class="bg-slate-50 p-4 rounded-lg">
+                            <h3 class="font-bold text-lg mb-2">Cálculo en Tiempo Real</h3>
+                            <div class="space-y-2">
+                                <p><strong>Tiempo de viaje (ida y vuelta):</strong> <span id="time-display" class="font-mono text-cyan-700 font-bold">0 µs</span></p>
+                                <p class="text-sm text-slate-500">Es el tiempo que el pin 'Echo' estuvo activo.</p>
+                                <p><strong>Fórmula:</strong> <span class="font-mono text-sm">Distancia = (Tiempo * 0.0343) / 2</span></p>
+                                <p class="text-xl"><strong>Distancia Calculada:</strong> <span id="distance-display" class="font-mono text-cyan-700 font-bold">0 cm</span></p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+             </div>
+        </section>
+
+        <section id="simulator" class="mb-16 scroll-mt-20">
+            <div class="card p-8">
+                <h2 class="text-3xl font-bold text-cyan-800 text-center mb-2">Simulador Interactivo: ¡Tú Tienes el Control!</h2>
+                 <p class="text-center text-slate-600 mb-8 max-w-3xl mx-auto">Usa el deslizador para mover el objeto y observa cómo el sensor mide la distancia en tiempo real. Esto combina los dos ejercicios de la clase: medir la distancia y activar una alarma de proximidad cuando el objeto se acerca demasiado (menos de 20 cm).</p>
+
+                <div class="flex flex-col md:flex-row items-center justify-around gap-8">
+                    <div class="w-full md:w-1/3 text-center">
+                        <label for="distance-slider" class="font-bold text-lg">Mover Objeto (Distancia: <span id="slider-value">100</span> cm)</label>
+                        <input id="distance-slider" type="range" min="2" max="200" value="100" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer mt-4">
+                        <div id="alarm-led" class="mt-8 w-24 h-24 mx-auto rounded-full flex items-center justify-center transition-colors duration-300 bg-gray-300">
+                           <span id="led-text" class="font-bold text-white text-lg">SEGURO</span>
+                        </div>
+                        <p class="mt-2 text-sm text-slate-500">Alarma de Proximidad (&lt; 20 cm)</p>
+                    </div>
+                    <div class="w-full md:w-2/3">
+                        <div class="chart-container">
+                             <canvas id="distanceChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="connections" class="mb-16 scroll-mt-20">
+            <div class="card p-8">
+                <h2 class="text-3xl font-bold text-cyan-800 text-center mb-8">Conexión y Código: Manos a la Obra</h2>
+                <div class="grid md:grid-cols-2 gap-8">
+                    <div>
+                        <h3 class="text-xl font-bold mb-4">Diagrama de Conexión</h3>
+                        <div class="bg-slate-100 p-4 rounded-lg h-full flex flex-col justify-center">
+                            <div class="flex items-center justify-between mb-3">
+                                <span class="font-bold text-blue-600">HC-SR04</span>
+                                <span class="font-bold text-teal-600">Arduino</span>
+                            </div>
+                            <div class="space-y-2">
+                                <div class="flex items-center"><div class="w-1/3">VCC</div><div class="flex-grow border-t-2 border-red-500 border-dashed"></div><div class="w-1/3 text-right">5V</div></div>
+                                <div class="flex items-center"><div class="w-1/3">Trig</div><div class="flex-grow border-t-2 border-yellow-500 border-dashed"></div><div class="w-1/3 text-right">Pin 9</div></div>
+                                <div class="flex items-center"><div class="w-1/3">Echo</div><div class="flex-grow border-t-2 border-green-500 border-dashed"></div><div class="w-1/3 text-right">Pin 10</div></div>
+                                <div class="flex items-center"><div class="w-1/3">GND</div><div class="flex-grow border-t-2 border-gray-700 border-dashed"></div><div class="w-1/3 text-right">GND</div></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div>
+                        <h3 class="text-xl font-bold mb-4">Código de Ejemplo</h3>
+                        <div class="flex border-b border-gray-200 mb-4">
+                            <button class="tab-btn active font-semibold py-2 px-4 border-b-2 border-cyan-600 text-cyan-600" data-target="code-radar">Radar Digital</button>
+                            <button class="tab-btn font-semibold text-gray-500 py-2 px-4" data-target="code-alarm">Alarma</button>
+                        </div>
+                        <div id="code-radar" class="tab-content">
+                            <pre class="code-block"><code class="language-cpp">const int pinTrig = 9;
+const int pinEcho = 10;
+long duracion;
+int distancia;
+
+void setup() {
+  pinMode(pinTrig, OUTPUT);
+  pinMode(pinEcho, INPUT);
+  Serial.begin(9600);
+}
+
+void loop() {
+  digitalWrite(pinTrig, LOW);
+  delayMicroseconds(2);
+  digitalWrite(pinTrig, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(pinTrig, LOW);
+  
+  duracion = pulseIn(pinEcho, HIGH);
+  distancia = duracion * 0.0343 / 2;
+  
+  Serial.print("Distancia: ");
+  Serial.print(distancia);
+  Serial.println(" cm");
+  delay(500);
+}</code></pre>
+                        </div>
+                        <div id="code-alarm" class="tab-content hidden">
+                           <pre class="code-block"><code class="language-cpp">const int pinTrig = 9;
+const int pinEcho = 10;
+const int pinLed = LED_BUILTIN;
+long duracion;
+int distancia;
+
+void setup() {
+  pinMode(pinTrig, OUTPUT);
+  pinMode(pinEcho, INPUT);
+  pinMode(pinLed, OUTPUT);
+  Serial.begin(9600);
+}
+
+void loop() {
+  duracion = pulseIn(pinEcho, HIGH);
+  distancia = duracion * 0.0343 / 2;
+  
+  if (distancia < 10) {
+    digitalWrite(pinLed, HIGH);
+  } else {
+    digitalWrite(pinLed, LOW);
+  }
+  delay(200);
+}</code></pre>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="projects" class="scroll-mt-20">
+            <div class="card p-8">
+                <h2 class="text-3xl font-bold text-cyan-800 text-center mb-6">Ahora te Toca a Ti: Ideas para Proyectos</h2>
+                <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+                    <div class="bg-cyan-50 p-4 rounded-lg text-center">
+                        <span class="text-4xl">🤖</span>
+                        <h3 class="font-bold mt-2">Robot Esquiva-Obstáculos</h3>
+                    </div>
+                    <div class="bg-cyan-50 p-4 rounded-lg text-center">
+                         <span class="text-4xl">🚗</span>
+                        <h3 class="font-bold mt-2">Sensor de Estacionamiento</h3>
+                    </div>
+                    <div class="bg-cyan-50 p-4 rounded-lg text-center">
+                         <span class="text-4xl">🎶</span>
+                        <h3 class="font-bold mt-2">Instrumento Musical Theremin</h3>
+                    </div>
+                    <div class="bg-cyan-50 p-4 rounded-lg text-center">
+                         <span class="text-4xl">💧</span>
+                        <h3 class="font-bold mt-2">Medidor de Nivel de Agua</h3>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+
+            const pulseBtn = document.getElementById('pulse-btn');
+            const pulse = document.getElementById('pulse');
+            const timeDisplay = document.getElementById('time-display');
+            const distanceDisplay = document.getElementById('distance-display');
+
+            pulseBtn.addEventListener('click', () => {
+                if (pulse.classList.contains('pulse-animation')) return;
+                
+                const randomDistance = Math.floor(Math.random() * 150) + 10; 
+                const speed = 0.0343;
+                const durationMicroseconds = (randomDistance * 2) / speed;
+                
+                const animationDuration = 2; 
+
+                pulse.style.animationDuration = `${animationDuration}s`;
+                pulse.classList.add('pulse-animation');
+                
+                timeDisplay.innerText = 'Calculando...';
+                distanceDisplay.innerText = '...';
+
+                setTimeout(() => {
+                    timeDisplay.innerText = `${Math.round(durationMicroseconds)} µs`;
+                    distanceDisplay.innerText = `${randomDistance} cm`;
+                }, animationDuration * 1000 * 0.5); 
+
+                pulse.addEventListener('animationend', () => {
+                    pulse.classList.remove('pulse-animation');
+                }, { once: true });
+            });
+            
+            const slider = document.getElementById('distance-slider');
+            const sliderValue = document.getElementById('slider-value');
+            const alarmLed = document.getElementById('alarm-led');
+            const ledText = document.getElementById('led-text');
+            const ctx = document.getElementById('distanceChart').getContext('2d');
+            
+            const chart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['Distancia'],
+                    datasets: [{
+                        label: 'Distancia (cm)',
+                        data: [100],
+                        backgroundColor: ['#0891b2'],
+                        borderColor: ['#06b6d4'],
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: {
+                            beginAtZero: true,
+                            max: 200
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    }
+                }
+            });
+
+            slider.addEventListener('input', (e) => {
+                const distance = parseInt(e.target.value);
+                sliderValue.innerText = distance;
+                
+                chart.data.datasets[0].data[0] = distance;
+                chart.update();
+
+                if (distance < 20) {
+                    alarmLed.classList.remove('bg-gray-300');
+                    alarmLed.classList.add('bg-red-500');
+                    ledText.innerText = '¡ALERTA!';
+                } else {
+                    alarmLed.classList.remove('bg-red-500');
+                    alarmLed.classList.add('bg-gray-300');
+                    ledText.innerText = 'SEGURO';
+                }
+            });
+
+            const tabBtns = document.querySelectorAll('.tab-btn');
+            const tabContents = document.querySelectorAll('.tab-content');
+
+            tabBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    tabBtns.forEach(b => {
+                        b.classList.remove('active', 'border-cyan-600', 'text-cyan-600');
+                        b.classList.add('text-gray-500');
+                    });
+                    btn.classList.add('active', 'border-cyan-600', 'text-cyan-600');
+                    btn.classList.remove('text-gray-500');
+                    
+                    const targetId = btn.dataset.target;
+                    tabContents.forEach(content => {
+                        if (content.id === targetId) {
+                            content.classList.remove('hidden');
+                        } else {
+                            content.classList.add('hidden');
+                        }
+                    });
+                });
+            });
+
+            const navLinks = document.querySelectorAll('.nav-link');
+            const sections = document.querySelectorAll('section');
+            
+            window.addEventListener('scroll', () => {
+                let current = '';
+                sections.forEach(section => {
+                    const sectionTop = section.offsetTop;
+                    if (pageYOffset >= sectionTop - 80) {
+                        current = section.getAttribute('id');
+                    }
+                });
+
+                navLinks.forEach(link => {
+                    link.classList.remove('text-cyan-600', 'border-cyan-600');
+                    link.classList.add('text-gray-600', 'border-transparent');
+                    if (link.getAttribute('href').includes(current)) {
+                        link.classList.add('text-cyan-600', 'border-cyan-600');
+                        link.classList.remove('text-gray-600', 'border-transparent');
+                    }
+                });
+            });
+        });
+    </script>
+</body>
+</html>
